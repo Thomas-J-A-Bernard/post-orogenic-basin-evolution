@@ -17,6 +17,7 @@ import matplotlib.colors as mcolors
 import matplotlib.gridspec as gridspec
 import matplotlib.ticker as ticker
 from mpl_toolkits.axes_grid1 import make_axes_locatable
+from scipy.signal import savgol_filter
 
 # print fastcape, xarray and xsimlab version
 print('xarray version: ', xarray.__version__)
@@ -73,12 +74,20 @@ landscape_model = bootstrap_model.update_processes({
     'erosion': TotalErosion})
 
 #%%=========================================================================%%#
-# define uplift 
+# define space
+shape_x = 201
+shape_y = 201
+length_x = 4e5
+length_y = 4e5
+x_position = 150
+
+# define uplift
+uplift_rate = 1.5e-4
 U = np.zeros((1201))
-U[0:800] = 3e-4
-U_update = 3e-4
+U[0:800] = uplift_rate
+U_update = uplift_rate
 for u in range(800, 825):
-    U[u] = U_update - (3e-4-0)/(825-800)
+    U[u] = U_update - (uplift_rate-0)/(825-800)
     U_update = U[u]
     
 # define parameter of the landscape model
@@ -90,11 +99,11 @@ in_ds = xsimlab.create_setup(
     },
     master_clock='time',
     input_vars={
-        'grid__shape': ('shape_yx', [201, 201]),
-        'grid__length': ('shape_yx', [4e5, 4e5]),
+        'grid__shape': ('shape_yx', [shape_x, shape_y]),
+        'grid__length': ('shape_yx', [length_x, length_y]),
         'boundary__status': ('border', ['fixed_value', 'core', 'looped', 'looped']),
         'var_uplift':{
-                'x_position': 150,
+                'x_position': x_position,
                 'uplift_rate_left': 0.0,
                 'uplift_rate_right': ('time', U),
                 'gradient_left': 1.0,
@@ -110,8 +119,8 @@ in_ds = xsimlab.create_setup(
             'slope_exp': 1.0
         },
         'diffusion': {
-            'diffusivity_bedrock': 0.01,
-            'diffusivity_soil': 0.01
+            'diffusivity_bedrock': 0.1,
+            'diffusivity_soil': 0.1
         },
         'sea__level': 0.,
         'marine': {
@@ -135,11 +144,11 @@ in_ds = xsimlab.create_setup(
     },
     output_vars={
         'out': ['topography__elevation',
-                # 'strati__elevation',
+                'strati__elevation',
                 # 'active_layer__thickness',
                 # 'marine__erosion',
                 # 'spl__erosion',
-                # 'erosion__height',
+                'erosion__height',
                 # 'erosion__cumulative_height',
                 'erosion__rate'],
         None: ['boundary__border',
@@ -162,38 +171,47 @@ sys.exit('...')
 
 #%%=========================================================================%%#
 
-fig = plt.figure(figsize=(3.1, 3.1))
+fig = plt.figure(figsize=(3.1, 3.5))
 ax1 = fig.add_subplot(211)
 ax2 = fig.add_subplot(212)
 
-range_mean_elevation = np.mean(out_ds.sel().topography__elevation[:,:,150:200], axis=(1,2))
-range_std_elevation = np.std(out_ds.sel().topography__elevation[:,:,150:200], axis=(1,2))
-basin_mean_elevation = np.mean(out_ds.sel().topography__elevation[:,:,0:150], axis=(1,2))
-basin_std_elevation = np.std(out_ds.sel().topography__elevation[:,:,0:150], axis=(1,2))
+range_mean_elevation = np.mean(out_ds.sel().topography__elevation[:,:,x_position+1:shape_x], axis=(1,2))
+range_std_elevation = np.std(out_ds.sel().topography__elevation[:,:,x_position+1:shape_x], axis=(1,2))
+range_max_elevation = np.max(out_ds.sel().topography__elevation[:,:,x_position+1:shape_x], axis=(1,2))
+range_min_elevation = np.min(out_ds.sel().topography__elevation[:,:,x_position+1:shape_x], axis=(1,2))
+
+basin_mean_elevation = np.mean(out_ds.sel().topography__elevation[:,:,0:x_position-1], axis=(1,2))
+basin_std_elevation = np.std(out_ds.sel().topography__elevation[:,:,0:x_position-1], axis=(1,2))
+basin_max_elevation = np.max(out_ds.sel().topography__elevation[:,:,0:x_position-1], axis=(1,2))
+basin_min_elevation = np.min(out_ds.sel().topography__elevation[:,:,0:x_position-1], axis=(1,2))
 
 ax1.plot(range_mean_elevation, color='darkred', zorder=3)
-ax1.plot(range_mean_elevation+1*range_std_elevation, color='darkred', zorder=2)
-ax1.plot(range_mean_elevation-1*range_std_elevation, color='darkred', zorder=2)
-ax1.fill_between(np.arange(0,301), range_mean_elevation+1*range_std_elevation, range_mean_elevation-1*range_std_elevation, color='indianred', alpha=0.33, zorder=1)
+ax1.plot(range_max_elevation, color='indianred', zorder=2)
+ax1.plot(range_min_elevation, color='indianred', zorder=2)
+ax1.fill_between(np.arange(0,301), range_min_elevation, range_max_elevation, color='indianred', alpha=0.33, zorder=1)
 
 ax2.plot(basin_mean_elevation, color='darkslategrey', zorder=3)
-ax2.plot(basin_mean_elevation+1*basin_std_elevation, color='steelblue', zorder=2)
-ax2.plot(basin_mean_elevation-1*basin_std_elevation, color='steelblue', zorder=2)
-ax2.fill_between(np.arange(0,301), basin_mean_elevation+1*basin_std_elevation, basin_mean_elevation-1*basin_std_elevation, color='steelblue', alpha=0.33, zorder=1)
+ax2.plot(basin_max_elevation, color='steelblue', zorder=2)
+ax2.plot(basin_min_elevation, color='steelblue', zorder=2)
+ax2.fill_between(np.arange(0,301), basin_min_elevation, basin_max_elevation, color='steelblue', alpha=0.33, zorder=1)
+
+ax1.axvline(x=200, ls='--', color='k', lw=1.0)
+ax2.axvline(x=200, ls='--', color='k', lw=1.0)
+ax1.text(x=0.33, y=1.15, s='Syn-\nOrogenic', horizontalalignment='center', verticalalignment='center', transform=ax1.transAxes)
+ax1.text(x=0.84, y=1.15, s='Post-\nOrogenic', horizontalalignment='center', verticalalignment='center', transform=ax1.transAxes)
 
 
 ax1.axis([0, 300, 0, ax1.axis()[3]])
 ax1.set_xticklabels([])
-ax1.set_ylabel('Elevation (m)')
+ax1.set_ylabel('Range elevation (m)')
 
 ax2.axis([0, 300, ax2.axis()[2], ax2.axis()[3]])
 ticks_x = ticker.FuncFormatter(lambda x, pos: '{0:g}'.format(x*2e5/1e6))
 ax2.xaxis.set_major_formatter(ticks_x)
 ax2.set_xlabel('Time (Myrs)')
-ax2.set_ylabel('Elevation (m)')
+ax2.set_ylabel('Basin elevation (m)')
 
-
-fig.subplots_adjust(top=0.975, bottom=0.155, left=0.225, right=0.95, wspace=0.2)
+fig.subplots_adjust(top=0.9, bottom=0.125, left=0.225, right=0.95, wspace=0.2)
 
 fig.savefig('figure_range+basin_mean_elevation.png', dpi=720)
 fig.savefig('figure_range+basin_mean_elevation.pdf', dpi=720)
@@ -204,9 +222,9 @@ fig = plt.figure(figsize=(7.0,8.0))
 spec = fig.add_gridspec(6, 3, width_ratios = [1,1,1], height_ratios = [0.0,1,4,0.0,1,4], wspace=0.25)
 
 time = 40e6
-time_step = 0.4e6
+time_step = 2e6
 mean_erosion_rate = np.zeros(150)
-vmin = -0.0001
+vmin = -0.00005
 vmax = 0.00005
 norm = mcolors.DivergingNorm(vmin=vmin, vmax=vmax, vcenter=0)
 
@@ -218,17 +236,17 @@ for i in range(6):
             
             ax = fig.add_subplot(spec[i,j])
         
-            erosion_rate = out_ds.sel(out=time1).erosion__rate[0:201,0:150]
-            mean_erosion_rate = np.zeros(150)
-            for k in range(0, 150):     
+            erosion_rate = out_ds.sel(out=time1).erosion__rate[:,0:x_position]
+            mean_erosion_rate = np.zeros(x_position)
+            for k in range(0, x_position):     
               mean_erosion_rate[k] = np.mean(erosion_rate[:,k])
         
-            P2 = ax.plot(np.zeros(150), color='k', ls='--')
+            P2 = ax.plot(np.zeros(x_position), color='k', ls='--')
             P1 = ax.plot(mean_erosion_rate, color='k')
-            ax.fill_between(np.arange(0,150), mean_erosion_rate, where=(mean_erosion_rate<0), color='steelblue', alpha=0.66)
-            ax.fill_between(np.arange(0,150), mean_erosion_rate, where=(mean_erosion_rate>0), color='indianred', alpha=0.66)
+            ax.fill_between(np.arange(0,x_position), mean_erosion_rate, where=(mean_erosion_rate<0), color='steelblue', alpha=0.66)
+            ax.fill_between(np.arange(0,x_position), mean_erosion_rate, where=(mean_erosion_rate>0), color='indianred', alpha=0.66)
         
-            ax.axis([0, 149, ax.axis()[2], ax.axis()[3]])
+            ax.axis([0, x_position-1, ax.axis()[2], ax.axis()[3]])
             ax.set_xticklabels([])
             ticks_y = ticker.FuncFormatter(lambda y, pos: '{0:g}'.format(y*1e6))
             ax.yaxis.set_major_formatter(ticks_y)
@@ -241,7 +259,7 @@ for i in range(6):
             
             ax = fig.add_subplot(spec[i,j])
             
-            erosion_rate = out_ds.sel(out=time2).erosion__rate[0:201,0:150]
+            erosion_rate = out_ds.sel(out=time2).erosion__rate[:,0:x_position]
             E1 = ax.imshow(erosion_rate, vmin=vmin, vmax=vmax, cmap='RdBu_r', norm=norm)
             ticks_x = ticker.FuncFormatter(lambda x, pos: '{0:g}'.format(round(x/(200)*4e5*1e-3),1))
             ax.xaxis.set_major_formatter(ticks_x)
@@ -264,28 +282,24 @@ CB = fig.colorbar(E1, label='Erosion (m.Myrs$^{-1}$)', cax=cax, orientation='hor
 labels = np.around(CB.get_ticks()*1e6)
 CB.ax.set_xticklabels(labels)
 
-#fig.savefig('figure_basin_erosion+deposition_high-time-resolution.png', dpi=720)
-#fig.savefig('figure_basin_erosion+deposition_high-time-resolution.pdf', dpi=720)
+# fig.savefig('figure_basin_erosion+deposition_low-time-resolution.png', dpi=720)
+# fig.savefig('figure_basin_erosion+deposition_low-time-resolution.pdf', dpi=720)
 
 #%%=========================================================================%%#
 
 fig, axes = plt.subplots(nrows=2, ncols=3, figsize=(7,3.33))
 
 time = 40e6
-time_step = 2e6
+time_step = 4e6
 j=0
 for ax in axes.flat:
-    
-    # for gridx in range(0,150):
-    #     basin_mean_t_elevation[gridx] = np.mean(out_ds.sel(out=time).topography__elevation[80:120,gridx])
-    #     basin_std_t_elevation[gridx] = np.std(out_ds.sel(out=time).topography__elevation[80:120,gridx])
     
     basin_mean_t_elevation = np.mean(out_ds.sel(out=time).topography__elevation[60:140,0:149], axis=0)
     basin_std_t_elevation = np.std(out_ds.sel(out=time).topography__elevation[60:140,0:149], axis=0)
     basin_mean_t_flexure = np.mean(out_ds.sel(out=time, horizon=0e6).strati__elevation[60:140,0:149], axis=0)
     basin_std_t_flexure = np.std(out_ds.sel(out=time, horizon=0e6).strati__elevation[60:140,0:149], axis=0)
 
-    ax.plot(basin_mean_t_elevation, color='darkslategrey', zorder=8)
+    ax.plot(basin_mean_t_elevation, color='darkslategray', zorder=8)
     ax.plot(basin_mean_t_elevation+2*basin_std_t_elevation, color='steelblue', zorder=7)
     ax.plot(basin_mean_t_elevation-2*basin_std_t_elevation, color='steelblue', zorder=6)
     ax.fill_between(np.arange(0,149), basin_mean_t_elevation+2*basin_std_t_elevation, basin_mean_t_elevation-2*basin_std_t_elevation, color='steelblue', alpha=0.33, zorder=5)
@@ -296,8 +310,8 @@ for ax in axes.flat:
     ax2.plot(basin_mean_t_flexure-2*basin_std_t_flexure, color='indianred', zorder=2)
     ax2.fill_between(np.arange(0,149), basin_mean_t_flexure+2*basin_std_t_flexure, basin_mean_t_flexure-2*basin_std_t_flexure, color='indianred', alpha=0.33, zorder=1)
         
-    ax.axis([0,148,0,400])
-    ax2.axis([0,148,-4000,0])
+    ax.axis([0,148,0,200])
+    ax2.axis([0,148,-2000,0])
     
     if j in [1,2,4,5]:
         ax.set_yticklabels([])
@@ -310,17 +324,61 @@ for ax in axes.flat:
         ax.xaxis.set_major_formatter(ticks_x)
         ax.set_xlabel('Distance (km)')
     if j in [0,3]:
-        ax.set_ylabel('Elevation (m)')
+        ax.set_ylabel('Basin elevation (m)', color='darkslategray')
     if j in [2,5]:
         ticks_y = ticker.FuncFormatter(lambda y, pos: '{0:g}'.format(y*1e-3))
         ax2.yaxis.set_major_formatter(ticks_y)
-        ax2.set_ylabel('Flexure (km)')
+        ax2.set_ylabel('Basin flexure (km)', color='darkred')
                 
     ax.set_title('Time: ' + str(time/1e6) + ' Myrs', size=10)
     time = time + time_step
     j = j + 1
 
-fig.subplots_adjust(top=0.925, bottom=0.155, left=0.1, right=0.925, wspace=0.1, hspace=0.3) 
+fig.subplots_adjust(top=0.925, bottom=0.155, left=0.1, right=0.9, wspace=0.1, hspace=0.3) 
 
-#fig.savefig('figure_basin_transversal_elevation+flexure_low-time-resolution.png', dpi=720)
-#fig.savefig('figure_basin_transversal_elevation+flexure_low-time-resolution.pdf', dpi=720)
+# fig.savefig('figure_basin_transversal_elevation+flexure_post-orogenic.png', dpi=720)
+# fig.savefig('figure_basin_transversal_elevation+flexure_post-orogenic.pdf', dpi=720)
+
+#%%=========================================================================%%#
+
+fig = plt.figure(figsize=(7,3))
+ax1 = fig.add_subplot(111)
+
+flux = np.sum(out_ds.sel().erosion__height[:,:,:], axis=(1,2))
+smooth_flux = savgol_filter(flux, 31, 3)
+
+speed = np.gradient(smooth_flux)
+smooth_speed = savgol_filter(speed, 31, 3)
+
+acceleration = np.gradient(smooth_speed)
+smooth_acceleration = savgol_filter(acceleration, 31, 3)
+
+ax1.plot(np.arange(0,301), flux, 'o', color='powderblue', ms=3.5, mec='k', mew=0.75)
+ax1.plot(smooth_flux, color='darkslategray', ls='-', lw=2)
+ax1.axhline(y=0, ls='-.', color='darkslategray', lw=1.5)
+
+ax2 = ax1.twinx()
+ax2.plot(np.arange(0,301), acceleration, 'o', color='lightcoral', ms=3.5, mec='k', mew=0.75)
+ax2.plot(smooth_acceleration, color='darkred', ls='-', lw=2)
+ax2.axhline(y=0, ls='-.', color='darkred', lw=1.5)
+
+ax1.axvline(x=200, ls='--', color='k', lw=1.5)
+ax1.text(x=0.33, y=1.05, s='Syn-Orogenic', horizontalalignment='center', verticalalignment='center', transform=ax1.transAxes)
+ax1.text(x=0.84, y=1.05, s='Post-Orogenic', horizontalalignment='center', verticalalignment='center', transform=ax1.transAxes)
+
+ax1.set_xlabel('Time (Myrs)')
+ax1.set_ylabel('Sediment flux (km$^{3}$.Myrs$^{-1}$ x10$^{8}$)', color='darkslategray')
+ax2.set_ylabel('Sediment flux acceleration\n(km$^{3}$.Myrs$^{-3}$ x10$^{6}$)', color='darkred')
+ticks_x = ticker.FuncFormatter(lambda x, pos: '{0:g}'.format(x*2e5*1e-6))
+ax1.xaxis.set_major_formatter(ticks_x)
+ticks_y = ticker.FuncFormatter(lambda y, pos: '{0:.2f}'.format(y*(length_x/shape_x)*(length_y/shape_y)*5*1e-3*1e-8))
+ax1.yaxis.set_major_formatter(ticks_y)
+ticks_y = ticker.FuncFormatter(lambda y, pos: '{0:.2f}'.format(y*(length_x/shape_x)*(length_y/shape_y)*5*1e-3*1e-6))
+ax2.yaxis.set_major_formatter(ticks_y)
+
+ax1.axis([0,300,ax1.axis()[2],ax1.axis()[3]])
+
+fig.tight_layout()
+
+# fig.savefig('figure_sediment_outflux_of_model.png', dpi=720)
+# fig.savefig('figure_sediment_outflux_of_model.pdf', dpi=720)
