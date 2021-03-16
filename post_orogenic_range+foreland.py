@@ -6,7 +6,7 @@ Created on Thu Feb 25 10:34:45 2021
 import xsimlab
 import xarray
 import fastscape
-import fastscape_custom_functions
+#import fastscape_custom_functions
 import matplotlib
 import matplotlib.font_manager
 import datetime
@@ -14,6 +14,8 @@ import sys
 import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.colors as mcolors
+import matplotlib.lines as lines
+from matplotlib import colors
 import matplotlib.gridspec as gridspec
 import matplotlib.ticker as ticker
 from mpl_toolkits.axes_grid1 import make_axes_locatable
@@ -27,6 +29,12 @@ print('fastscape version: ', fastscape.__version__)
 # set family and size font to arial and 10
 font = {'family':'arial', 'size':10}
 matplotlib.rc('font', **font)
+
+#%%=========================================================================%%#
+
+def make_rgb_transparent(rgb, bg_rgb, alpha):
+    return [alpha * c1 + (1 - alpha) * c2
+            for (c1, c2) in zip(rgb, bg_rgb)]
 
 #%%=========================================================================%%#
 
@@ -74,6 +82,7 @@ landscape_model = bootstrap_model.update_processes({
     'erosion': TotalErosion})
 
 #%%=========================================================================%%#
+
 # define space
 shape_x = 201
 shape_y = 201
@@ -111,8 +120,8 @@ in_ds = xsimlab.create_setup(
         },
         'flow__slope_exp': 1.,
         'spl': {
-            'k_coef_bedrock': 1e-6,
-            'k_coef_soil': 5e-6,
+            'k_coef_bedrock': 1.0e-6,
+            'k_coef_soil': 5.0e-6,
             'g_coef_bedrock': 1.,
             'g_coef_soil': 1.,
             'area_exp': 0.44,
@@ -144,8 +153,8 @@ in_ds = xsimlab.create_setup(
     },
     output_vars={
         'out': ['topography__elevation',
-                'strati__elevation',
-                # 'active_layer__thickness',
+                #'strati__elevation',
+                'active_layer__thickness',
                 # 'marine__erosion',
                 # 'spl__erosion',
                 'erosion__height',
@@ -157,7 +166,10 @@ in_ds = xsimlab.create_setup(
     }
 )
 
+# sys.exit('...')
+
 #%%=========================================================================%%#
+# ------------------------------ RUN SINGLE MODEL ----------------------------#
 
 start_time = datetime.datetime.now()
 
@@ -170,6 +182,7 @@ print('Model duration time: {}'.format(end_time-start_time))
 sys.exit('...')
 
 #%%=========================================================================%%#
+# ----------------------- RANGE AND BASIN ELEVATION --------------------------#
 
 fig = plt.figure(figsize=(3.1, 3.5))
 ax1 = fig.add_subplot(211)
@@ -200,7 +213,6 @@ ax2.axvline(x=200, ls='--', color='k', lw=1.0)
 ax1.text(x=0.33, y=1.15, s='Syn-\nOrogenic', horizontalalignment='center', verticalalignment='center', transform=ax1.transAxes)
 ax1.text(x=0.84, y=1.15, s='Post-\nOrogenic', horizontalalignment='center', verticalalignment='center', transform=ax1.transAxes)
 
-
 ax1.axis([0, 300, 0, ax1.axis()[3]])
 ax1.set_xticklabels([])
 ax1.set_ylabel('Range elevation (m)')
@@ -213,10 +225,11 @@ ax2.set_ylabel('Basin elevation (m)')
 
 fig.subplots_adjust(top=0.9, bottom=0.125, left=0.225, right=0.95, wspace=0.2)
 
-fig.savefig('figure_range+basin_mean_elevation.png', dpi=720)
-fig.savefig('figure_range+basin_mean_elevation.pdf', dpi=720)
+# fig.savefig('figure_range+basin_mean_elevation.png', dpi=720)
+# fig.savefig('figure_range+basin_mean_elevation.pdf', dpi=720)
 
 #%%=========================================================================%%#
+# -------------- EROSION AND DEPOSITION PATTERN OF FORELAND BASIN ----------- #
 
 fig = plt.figure(figsize=(7.0,8.0))
 spec = fig.add_gridspec(6, 3, width_ratios = [1,1,1], height_ratios = [0.0,1,4,0.0,1,4], wspace=0.25)
@@ -239,7 +252,7 @@ for i in range(6):
             erosion_rate = out_ds.sel(out=time1).erosion__rate[:,0:x_position]
             mean_erosion_rate = np.zeros(x_position)
             for k in range(0, x_position):     
-              mean_erosion_rate[k] = np.mean(erosion_rate[:,k])
+                mean_erosion_rate[k] = np.mean(erosion_rate[:,k])
         
             P2 = ax.plot(np.zeros(x_position), color='k', ls='--')
             P1 = ax.plot(mean_erosion_rate, color='k')
@@ -286,6 +299,7 @@ CB.ax.set_xticklabels(labels)
 # fig.savefig('figure_basin_erosion+deposition_low-time-resolution.pdf', dpi=720)
 
 #%%=========================================================================%%#
+# ----------- TRANSVERSALE ELEVATION AND FLEXURE OF FORELAND BASIN ---------- #
 
 fig, axes = plt.subplots(nrows=2, ncols=3, figsize=(7,3.33))
 
@@ -340,6 +354,7 @@ fig.subplots_adjust(top=0.925, bottom=0.155, left=0.1, right=0.9, wspace=0.1, hs
 # fig.savefig('figure_basin_transversal_elevation+flexure_post-orogenic.pdf', dpi=720)
 
 #%%=========================================================================%%#
+# --------------------- SEDIMENT FLUX OUT OF THE SYSTEM --------------------- #
 
 fig = plt.figure(figsize=(7,3))
 ax1 = fig.add_subplot(111)
@@ -377,8 +392,72 @@ ticks_y = ticker.FuncFormatter(lambda y, pos: '{0:.2f}'.format(y*(length_x/shape
 ax2.yaxis.set_major_formatter(ticks_y)
 
 ax1.axis([0,300,ax1.axis()[2],ax1.axis()[3]])
-
 fig.tight_layout()
 
 # fig.savefig('figure_sediment_outflux_of_model.png', dpi=720)
 # fig.savefig('figure_sediment_outflux_of_model.pdf', dpi=720)
+
+#%%=========================================================================%%#
+# ---------------------- SENSIVITY MODEL ANALYSES --------------------------- #
+
+basin_erodibility = [1e-6, 2.5e-6, 5e-6, 7.5e-6, 10e-6]
+range_erodibility = [0.5e-6, 0.75e-6, 1e-6, 2.5e-6, 5e-6]
+flexure = [12e3, 17e3, 22e3, 27e3, 32e3]
+flux = [np.array(()) for i in range(5)]
+
+start_time = datetime.datetime.now()
+for s in range(0, 5):
+    in_vars = {'spl__k_coef_soil': basin_erodibility[s]}
+    # in_vars = {'spl__k_coef_bedrock': range_erodibility[s]}
+    # in_vars = {'flexure__e_thickness': flexure[s]}
+    with landscape_model:
+        in_ds = in_ds.xsimlab.update_vars(input_vars=in_vars)
+    print('run landscape model with parameter: ' + str(basin_erodibility[s]))
+    out_ds = in_ds.xsimlab.run(model=landscape_model)
+    out_ds = out_ds.set_index(x='grid__x', y='grid__y', horizon='strati__freeze_time')
+    
+    flux[s] = np.sum(out_ds.sel().erosion__height[:,:,:], axis=(1,2))
+    
+end_time = datetime.datetime.now()
+print('Model duration time: {}'.format(end_time-start_time))   
+
+#%%=========================================================================%%#
+# ------- SENSITIVITY ANALYSES ON SEDIMENT FLUX OUT OF THE SYSTEM ----------- #
+
+fig = plt.figure(figsize=(7,3))
+ax1 = fig.add_subplot(111)
+
+smooth_flux = [np.array(()) for i in range(5)]
+for s in range(5):
+    smooth_flux[s] = savgol_filter(flux[s], 31, 3)
+
+color = ['darkred', 'darkgoldenrod', 'darkolivegreen', 'steelblue', 'darkorchid']
+for s in range(5):
+    cc = make_rgb_transparent(colors.to_rgb(color[s]), (1,1,1), 0.25)
+    ax1.plot(np.arange(0,301), flux[s], 'o', color=cc, ms=4, mec='k', mew=0.75, zorder=2)
+    ax1.plot(smooth_flux[s], color=color[s], ls='-', lw=2, zorder=3)
+
+ax1.axvline(x=200, ls='--', color='k', lw=1.5, zorder=1)
+ax1.text(x=0.33, y=1.05, s='Syn-Orogenic', horizontalalignment='center', verticalalignment='center', transform=ax1.transAxes)
+ax1.text(x=0.84, y=1.05, s='Post-Orogenic', horizontalalignment='center', verticalalignment='center', transform=ax1.transAxes)
+
+text = range_erodibility
+legend = [lines.Line2D([0], [0], color=color[0], label=str(text[0]*1e-3)),
+          lines.Line2D([0], [0], color=color[1], label=str(text[1]*1e-3)),
+          lines.Line2D([0], [0], color=color[2], label=str(text[2]*1e-3)),
+          lines.Line2D([0], [0], color=color[3], label=str(text[3]*1e-3)),
+          lines.Line2D([0], [0], color=color[4], label=str(text[4]*1e-3))]
+
+ax1.legend(title='Flexure (km):', handles=legend, ncol=1, labelspacing=0.25, loc='best', fancybox=False, framealpha=1, edgecolor='k')
+
+ax1.axis([0, 300, ax1.axis()[2], ax1.axis()[3]])
+ax1.set_xlabel('Time (Myrs)')
+ax1.set_ylabel('Sediment flux x10$^{8}$ (km$^{3}$.Myrs$^{-1}$ )')
+ticks_x = ticker.FuncFormatter(lambda x, pos: '{0:g}'.format(x*2e5*1e-6))
+ax1.xaxis.set_major_formatter(ticks_x)
+ticks_y = ticker.FuncFormatter(lambda y, pos: '{0:.2f}'.format(y*(length_x/shape_x)*(length_y/shape_y)*5*1e-3*1e-8))
+ax1.yaxis.set_major_formatter(ticks_y)
+
+fig.tight_layout()
+# fig.savefig('figure_sed-out_sensivity-analyses_flexure.png', dpi=720)
+# fig.savefig('figure_sed-out_sensivity-analyses_flexure.pdf', dpi=720)
