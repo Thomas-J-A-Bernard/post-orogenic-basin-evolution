@@ -27,7 +27,7 @@ print('xsimlab version: ', xsimlab.__version__)
 print('fastscape version: ', fastscape.__version__)
 
 # set family and size font to arial and 10
-font = {'family':'arial', 'size':10}
+font = {'family':'arial', 'size':11}
 matplotlib.rc('font', **font)
 
 #%%=========================================================================%%#
@@ -84,11 +84,11 @@ landscape_model = bootstrap_model.update_processes({
 #%%=========================================================================%%#
 
 # define space
-shape_x = 201
-shape_y = 201
+shape_x = 101
+shape_y = 101
 length_x = 4e5
 length_y = 4e5
-x_position = 150
+x_position = 75
 
 # define uplift
 uplift_rate = 1.5e-4
@@ -166,7 +166,7 @@ in_ds = xsimlab.create_setup(
     }
 )
 
-# sys.exit('...')
+sys.exit('...')
 
 #%%=========================================================================%%#
 # ------------------------------ RUN SINGLE MODEL ----------------------------#
@@ -235,7 +235,7 @@ fig = plt.figure(figsize=(7.0,8.0))
 spec = fig.add_gridspec(6, 3, width_ratios = [1,1,1], height_ratios = [0.0,1,4,0.0,1,4], wspace=0.25)
 
 time = 40e6
-time_step = 2e6
+time_step = 0.8e6
 mean_erosion_rate = np.zeros(150)
 vmin = -0.00005
 vmax = 0.00005
@@ -243,6 +243,7 @@ norm = mcolors.DivergingNorm(vmin=vmin, vmax=vmax, vcenter=0)
 
 time1 = time
 time2 = time
+
 for i in range(6):
     for j in range(3):
         if (i==1 or i==4):
@@ -295,8 +296,8 @@ CB = fig.colorbar(E1, label='Erosion (m.Myrs$^{-1}$)', cax=cax, orientation='hor
 labels = np.around(CB.get_ticks()*1e6)
 CB.ax.set_xticklabels(labels)
 
-# fig.savefig('figure_basin_erosion+deposition_low-time-resolution.png', dpi=720)
-# fig.savefig('figure_basin_erosion+deposition_low-time-resolution.pdf', dpi=720)
+fig.savefig('figure_basin_erosion+deposition_high-time-resolution.png', dpi=720)
+fig.savefig('figure_basin_erosion+deposition_high-time-resolution.pdf', dpi=720)
 
 #%%=========================================================================%%#
 # ----------- TRANSVERSALE ELEVATION AND FLEXURE OF FORELAND BASIN ---------- #
@@ -399,20 +400,34 @@ fig.tight_layout()
 
 #%%=========================================================================%%#
 # ---------------------- SENSIVITY MODEL ANALYSES --------------------------- #
+n_run = 20
+basin_erodibility = [5.0e-7, 6.0e-7, 7.0e-7, 8.0e-7, 9.0e-7, 1.0e-6, 2.0e-6, 3.0e-6, 4.0e-6, 5.0e-6, 6.0e-6, 7.0e-6, 8.0e-6, 9.0e-6, 1.0e-5, 2.0e-5, 3.0e-5, 4.0e-5, 5.0e-5, 6.0e-5]
+range_erodibility = [1.0e-7, 2.0e-7, 3.0e-7, 4.0e-7, 5.0e-7, 6.0e-7, 7.0e-7, 8.0e-7, 9.0e-7, 1.0e-6, 2.0e-6, 3.0e-6, 4.0e-6, 5.0e-6, 6.0e-6, 7.0e-6, 8.0e-6, 9.0e-6, 1.0e-5, 2.0e-5]
+flexure = [13e3, 14e3, 15e3, 16e3, 17e3, 18e3, 19e3, 20e3, 21e3, 22e3, 23e3, 24e3, 25e3, 26e3, 27e3, 28e3, 29e3, 30e3, 31e3, 32e3]
+uplift_rate = [1.1e-4, 1.3e-4, 1.5e-4, 1.7e-4, 1.9e-4, 2.1e-4, 2.3e-4, 2.5e-4, 2.7e-4, 2.9e-4, 3.1e-4, 3.3e-4, 3.5e-4, 3.7e-4, 3.9e-4, 4.1e-4, 4.3e-4, 4.5e-4, 4.7e-4, 4.9e-4]
 
-basin_erodibility = [1e-6, 2.5e-6, 5e-6, 7.5e-6, 10e-6]
-range_erodibility = [0.5e-6, 0.75e-6, 1e-6, 2.5e-6, 5e-6]
-flexure = [12e3, 17e3, 22e3, 27e3, 32e3]
-flux = [np.array(()) for i in range(5)]
+flux = [np.array(()) for i in range(n_run)]
 
 start_time = datetime.datetime.now()
-for s in range(0, 5):
-    in_vars = {'spl__k_coef_soil': basin_erodibility[s]}
-    # in_vars = {'spl__k_coef_bedrock': range_erodibility[s]}
-    # in_vars = {'flexure__e_thickness': flexure[s]}
+for s in range(0, n_run):
+    
+    U = np.zeros((1201))
+    U[0:800] = uplift_rate[s]
+    U_update = uplift_rate[s]
+    for u in range(800, 825):
+        U[u] = U_update - (uplift_rate[s]-0)/(825-800)
+        U_update = U[u]
+    in_vars = {'var_uplift__uplift_rate_right': ('time', U),}
+    
+    #in_vars = {'spl__k_coef_soil': basin_erodibility[s]}
+    
+    #in_vars = {'spl__k_coef_bedrock': range_erodibility[s]}
+    
+    #in_vars = {'flexure__e_thickness': flexure[s]}
+    
     with landscape_model:
         in_ds = in_ds.xsimlab.update_vars(input_vars=in_vars)
-    print('run landscape model with parameter: ' + str(basin_erodibility[s]))
+    print('run landscape model with parameter: ' + str(uplift_rate[s]))
     out_ds = in_ds.xsimlab.run(model=landscape_model)
     out_ds = out_ds.set_index(x='grid__x', y='grid__y', horizon='strati__freeze_time')
     
@@ -427,8 +442,8 @@ print('Model duration time: {}'.format(end_time-start_time))
 fig = plt.figure(figsize=(7,3))
 ax1 = fig.add_subplot(111)
 
-smooth_flux = [np.array(()) for i in range(5)]
-for s in range(5):
+smooth_flux = [np.array(()) for i in range(n_run)]
+for s in range(n_run):
     smooth_flux[s] = savgol_filter(flux[s], 31, 3)
 
 color = ['darkred', 'darkgoldenrod', 'darkolivegreen', 'steelblue', 'darkorchid']
@@ -461,3 +476,40 @@ ax1.yaxis.set_major_formatter(ticks_y)
 fig.tight_layout()
 # fig.savefig('figure_sed-out_sensivity-analyses_flexure.png', dpi=720)
 # fig.savefig('figure_sed-out_sensivity-analyses_flexure.pdf', dpi=720)
+
+#%%=========================================================================%%#
+# -------- SENSITIVITY ANALYSES ON POST INCREASE SEDIMENT OUTFLUX ----------- #
+
+smooth_flux = [np.array(()) for i in range(n_run)]
+post = np.zeros((n_run))
+incer = np.zeros((n_run))
+for i in range(n_run):
+    smooth_flux[i] = savgol_filter(flux[i], 31, 3)
+    post[i] = np.max(smooth_flux[i][200:300]) - smooth_flux[i][200]
+    incer[i] = abs(np.max(smooth_flux[i][200:300]) - np.max(flux[i][200:300])) + abs(smooth_flux[i][200] - flux[i][200])
+
+# figure plotting
+fig = plt.figure(figsize=(3.5,3.5))
+ax1 = fig.add_subplot(111)
+ax1.errorbar(np.arange(n_run), post, yerr=incer, capsize=5.0, mew=1.25, fmt='--o', color='steelblue', mec='black', ecolor='black')
+
+# set the x axis
+ax1.set_xticks(np.arange(0,20,1))
+new_tick_label = ['{0:0.1e}'.format(x) for x in uplift_rate]
+ax1.set_xticklabels(new_tick_label, rotation=66)
+plt.setp(ax1.get_xticklabels()[1::2], visible=False)
+
+# set the y axis
+ticks_y = ticker.FuncFormatter(lambda y, pos: '{0:.2f}'.format(y*(length_x/shape_x)*(length_y/shape_y)*5*1e-3*1e-8))
+ax1.yaxis.set_major_formatter(ticks_y)
+
+# set label
+# ax1.set_xlabel('Basin Erodibility')
+# ax1.set_xlabel('Range Erodibility')
+# ax1.set_xlabel('Elastic thickness (m))
+ax1.set_xlabel('Uplift Rate (m.yr$^{-1}$)')
+ax1.set_ylabel('Sediment Flux Increase\nx10$^{8}$ (km$^{3}$.Myrs$^{-1}$)')
+
+fig.tight_layout()
+fig.savefig('figure_post-increase_uplift_large.png', dpi=720)
+fig.savefig('figure_post-increase_uplift_large.pdf', dpi=720)
